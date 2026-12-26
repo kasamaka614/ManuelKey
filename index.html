@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ManuelKey</title>
+<style>
+:root{--bg:#eceaf6;--fg:#1d1935;--card:#fff;--ac:#6c4cf1;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#15122a;--fg:#f0edff;--card:#242042;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#15122a;--fg:#f0edff;--card:#242042;color-scheme:dark}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif}
+button,select,input,.b{font:inherit;color:var(--fg);background:var(--card);border:0;border-radius:10px;padding:8px 12px}
+.pri{background:var(--ac);color:#fff}.on-mode{background:#d93a5e;color:#fff}
+#home{max-width:460px;margin:auto;padding:32px 20px;text-align:center}
+#home h1{margin:10px 0 4px;font-size:34px}
+#home .pri{width:100%;padding:16px;font-size:18px;margin:20px 0}
+.row{display:flex;gap:8px;margin-bottom:8px}.row button:first-child{flex:1;text-align:left;padding:14px}
+#play{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);z-index:2}
+@media(orientation:portrait){#play{width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);padding:0 env(safe-area-inset-bottom,0) 0 env(safe-area-inset-top,0)}}
+#bar{display:flex;gap:6px;padding:6px;overflow-x:auto;flex:none;white-space:nowrap}
+#stage{position:relative;flex:1;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#game{width:100%;height:100%;border:0}
+#hint{position:absolute;top:35%;width:100%;text-align:center;pointer-events:none;opacity:.7}
+.k{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;color:#fff;font-weight:700;text-shadow:0 1px 3px #000;border:2px solid #fff8;touch-action:none}
+.k.on{filter:brightness(1.5);scale:.92}.edit .k{outline:2px dashed var(--fg)}
+#panel{position:absolute;right:8px;top:52px;bottom:8px;width:220px;overflow-y:auto;background:var(--card);border-radius:14px;padding:12px;box-shadow:0 6px 24px #0006;z-index:3}
+#panel.left{right:auto;left:8px}
+#panel label{display:block;margin-bottom:8px}#panel :is(input,select){width:100%;background:var(--bg)}#panel input[type=color]{height:36px;padding:2px}
+[hidden]{display:none!important}
+</style></head><body>
+<main id="home">
+<svg width="96" height="96" viewBox="0 0 96 96" role="img" aria-label="ManuelKey logosu"><rect x="4" y="10" width="88" height="82" rx="22" fill="#3d269e"/><rect x="4" y="4" width="88" height="80" rx="22" fill="#6c4cf1"/><path d="M25 63V27l23 23 23-23v36" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<h1>ManuelKey</h1><div>Kendi oyun tuşlarını kendin diz.</div>
+<button class="pri" id="newScreen">Ekran ekle</button><div id="screens"></div>
+</main>
+<section id="play" hidden>
+<div id="bar"><button id="back">Geri</button><button id="add" class="pri">Tuş ekle</button><button id="edit">Düzenle</button><button id="del">Tuş sil</button><label class="b">Oyun aç<input id="file" type="file" accept=".html,.htm" hidden></label></div>
+<div id="stage"><iframe id="game" hidden></iframe><div id="hint"></div></div>
+<div id="panel" hidden>
+<label>Tuş harfi<select id="key"></select></label>
+<label>Üzerindeki yazı<input id="text" maxlength="10" placeholder="İstersen: Zıpla"></label>
+<label>Renk<input id="color" type="color"></label>
+<label>Boyut<input id="size" type="range" min="36" max="160"></label>
+<label>Saydamlık<input id="alpha" type="range" min="20" max="100"></label>
+<label>Şekil<select id="shape"><option value="50%">Yuvarlak</option><option value="14px">Kare</option></select></label>
+<div class="row"><button id="copy" class="b">Kopyala</button><button id="done" class="pri">Tamam</button></div>
+</div>
+</section>
+<script>
+const $=i=>document.getElementById(i),stage=$('stage');
+const keys={'↑':['ArrowUp','ArrowUp',38],'↓':['ArrowDown','ArrowDown',40],'←':['ArrowLeft','ArrowLeft',37],'→':['ArrowRight','ArrowRight',39],'Boşluk':[' ','Space',32],'Enter':['Enter','Enter',13],'Shift':['Shift','ShiftLeft',16],'Ctrl':['Control','ControlLeft',17],'Esc':['Escape','Escape',27]};
+for(const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')keys[c]=[c.toLowerCase(),'Key'+c,c.charCodeAt()];
+for(const c of '0123456789')keys[c]=[c,'Digit'+c,c.charCodeAt()];
+for(const k in keys)$('key').add(new Option(k));
+const fields=['key','text','color','size','alpha','shape'];
+const nk=(key,x,y,o)=>({key,x,y,text:'',color:'#6c4cf1',size:64,alpha:90,shape:'50%',...o});
+let screens=[],cur=null,mode='play',sel=null;
+try{const s=JSON.parse(localStorage.getItem('manuelkey'));if(Array.isArray(s))screens=s}catch(e){}
+const save=()=>{try{localStorage.setItem('manuelkey',JSON.stringify(screens))}catch(e){}};
+function send(type,name){
+ const [key,code,n]=keys[name];let t=document.body;
+ if(!$('game').hidden){try{const d=$('game').contentDocument;t=d.activeElement||d.body}catch(e){}}
+ const w=t.ownerDocument.defaultView,e=new w.KeyboardEvent(type,{key,code,bubbles:true,cancelable:true});
+ for(const p of ['keyCode','which'])Object.defineProperty(e,p,{get:()=>n});
+ t.dispatchEvent(e);
+}
+function home(){
+ $('screens').replaceChildren(...screens.map(s=>{
+  const r=document.createElement('div'),o=document.createElement('button'),x=document.createElement('button');
+  r.className='row';o.textContent=s.name+' ('+s.keys.length+' tuş)';x.textContent='Sil';
+  o.onclick=()=>open(s);
+  x.onclick=()=>{if(x.dataset.sure){screens.splice(screens.indexOf(s),1);save();home()}else{x.dataset.sure=1;x.textContent='Emin misin?';x.className='on-mode'}};
+  r.append(o,x);return r}));
+}
+function open(s){
+ cur=s;$('home').hidden=true;$('play').hidden=false;setMode('play');draw();
+ // destekleyen telefonlarda gerçek yatay kilit; diğerlerinde CSS döndürür
+ try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}
+}
+function setMode(m){
+ mode=m;sel=null;$('panel').hidden=true;stage.classList.toggle('edit',m!=='play');
+ $('edit').className=m==='edit'?'on-mode':'';$('edit').textContent=m==='edit'?'Bitti':'Düzenle';
+ $('del').className=m==='del'?'on-mode':'';$('del').textContent=m==='del'?'Silmeyi bitir':'Tuş sil';
+ hint();
+}
+function hint(){$('hint').textContent=!$('game').hidden?'':mode==='del'?'Silmek istediğin tuşa dokun':mode==='edit'?'Sürükle veya ayar için dokun':cur.keys.length?'':'“Tuş ekle” ile başla'}
+function paint(el,d){el.textContent=d.text||d.key;Object.assign(el.style,{left:d.x+'%',top:d.y+'%',width:d.size+'px',height:d.size+'px',background:d.color,opacity:d.alpha/100,borderRadius:d.shape,fontSize:((d.text||d.key).length>2?13:22)+'px'})}
+function pick(d,el){sel={d,el};for(const f of fields)$(f).value=d[f];$('panel').classList.toggle('left',d.x>55);$('panel').hidden=false}
+function local(e){
+ const r=stage.getBoundingClientRect(),p=matchMedia('(orientation:portrait)').matches;
+ const x=p?(e.clientY-r.top)/r.height:(e.clientX-r.left)/r.width,y=p?(r.right-e.clientX)/r.width:(e.clientY-r.top)/r.height;
+ return [x,y].map(v=>Math.max(0,Math.min(100,v*100)));
+}
+function make(d){
+ const el=document.createElement('div');el.className='k';paint(el,d);stage.append(el);let held=null;
+ el.onpointerdown=e=>{e.preventDefault();
+  if(mode==='del'){cur.keys.splice(cur.keys.indexOf(d),1);el.remove();save();hint();return}
+  el.setPointerCapture(e.pointerId);
+  if(mode==='edit'){pick(d,el);return}
+  if(!held){held=d.key;el.classList.add('on');send('keydown',held)}};
+ el.onpointermove=e=>{if(mode==='edit'&&el.hasPointerCapture(e.pointerId)){[d.x,d.y]=local(e);paint(el,d)}};
+ el.release=()=>{if(held){send('keyup',held);held=null;el.classList.remove('on')}};
+ el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{el.release();save()};
+ el.oncontextmenu=e=>e.preventDefault();return el;
+}
+function draw(){stage.querySelectorAll('.k').forEach(e=>e.remove());cur.keys.forEach(make);hint()}
+function addKey(o){const d=nk('A',50,50,o);cur.keys.push(d);save();setMode('edit');pick(d,make(d));hint()}
+$('newScreen').onclick=()=>{let n=screens.length+1;while(screens.some(s=>s.name==='Ekran '+n))n++;const s={name:'Ekran '+n,keys:[]};screens.push(s);save();open(s)};
+$('back').onclick=()=>{stage.querySelectorAll('.k').forEach(e=>e.release());$('game').hidden=true;$('game').removeAttribute('srcdoc');$('play').hidden=true;$('home').hidden=false;try{screen.orientation.unlock();document.exitFullscreen().catch(()=>{})}catch(e){}home()};
+$('add').onclick=()=>addKey();
+$('edit').onclick=()=>setMode(mode==='edit'?'play':'edit');
+$('del').onclick=()=>setMode(mode==='del'?'play':'del');
+$('done').onclick=()=>{$('panel').hidden=true};
+$('copy').onclick=()=>{if(sel)addKey({...sel.d,x:50,y:50})};
+for(const f of fields)$(f).oninput=e=>{if(!sel)return;sel.d[f]=f==='size'||f==='alpha'?+e.target.value:e.target.value;paint(sel.el,sel.d);save()};
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('game').hidden=false;$('game').srcdoc=await f.text();hint();e.target.value=''};
+home();
+</script></body></html>
